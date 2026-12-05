@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Panel IoT - Celular</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script></head>
+<body style="font-family:sans-serif;max-width:900px;margin:auto;padding:12px">
+<h2>Panel en tiempo real: sensores del celular</h2>
+<p id="est">Conectando…</p>
+<canvas id="gr" height="120"></canvas>
+<pre id="ult"></pre>
+<button onclick="csv()">Descargar CSV</button>
+<script>
+const $ = id => document.getElementById(id);
+const TOPIC = "poli-iot-perugache/celular/sensores", MAX = 60, filas = [];
+const gr = new Chart($("gr"), {type:"line", options:{animation:false},
+  data:{labels:[], datasets:["ax","ay","az"].map(k => ({label:k+" (m/s²)", data:[], pointRadius:0}))}});
+const c = mqtt.connect("wss://broker.hivemq.com:8884/mqtt");
+c.on("connect", () => { $("est").textContent = "Conectado a HiveMQ"; c.subscribe(TOPIC); });
+c.on("message", (t, m) => {
+  const d = JSON.parse(m.toString());
+  d.lat_ms = Date.now() - new Date(d.t).getTime();
+  filas.push(d);
+  gr.data.labels.push(d.t.slice(11, 19));
+  ["ax","ay","az"].forEach((k, i) => gr.data.datasets[i].data.push(d[k]));
+  if (gr.data.labels.length > MAX) { gr.data.labels.shift(); gr.data.datasets.forEach(s => s.data.shift()); }
+  gr.update();
+  $("ult").textContent = "Mensajes: " + filas.length + "\n" + JSON.stringify(d, null, 1);
+});
+function csv() {
+  const cols = Object.keys(filas[0]);
+  const txt = [cols.join(",")].concat(filas.map(f => cols.map(k => f[k] ?? "").join(","))).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([txt], {type:"text/csv"}));
+  a.download = "datos_celular.csv"; a.click();
+}
+</script></body></html>

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Celular IoT</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script></head>
+<body style="font-family:sans-serif;padding:16px">
+<h2>Celular → HiveMQ</h2>
+<button id="go" style="font-size:22px;padding:14px">Iniciar envío</button>
+<pre id="out">Sin iniciar</pre>
+<script>
+const TOPIC = "poli-iot-perugache/celular/sensores";
+const r = (v, n = 2) => v == null ? null : +v.toFixed(n);
+const s = {ax:null,ay:null,az:null,gx:null,gy:null,gz:null,rumbo:null,incl:null,lat:null,lon:null,vel:null};
+document.getElementById("go").onclick = async () => {
+  for (const E of [DeviceMotionEvent, DeviceOrientationEvent])
+    if (E.requestPermission && await E.requestPermission() !== "granted") return alert("Permiso denegado");
+  addEventListener("devicemotion", e => {
+    const a = e.accelerationIncludingGravity || {}, g = e.rotationRate || {};
+    Object.assign(s, {ax:r(a.x), ay:r(a.y), az:r(a.z), gx:r(g.beta), gy:r(g.gamma), gz:r(g.alpha)});
+  });
+  addEventListener("deviceorientation", e => {
+    s.rumbo = r(e.webkitCompassHeading ?? e.alpha, 1); s.incl = r(e.beta, 1);
+  });
+  navigator.geolocation.watchPosition(p => {
+    s.lat = r(p.coords.latitude, 3); s.lon = r(p.coords.longitude, 3); s.vel = r(p.coords.speed);
+  }, null, {enableHighAccuracy: true});
+  const c = mqtt.connect("wss://broker.hivemq.com:8884/mqtt");
+  setInterval(() => {
+    const m = {t: new Date().toISOString(), ...s};
+    if (c.connected) c.publish(TOPIC, JSON.stringify(m));
+    document.getElementById("out").textContent = (c.connected ? "ENVIANDO\n" : "Conectando…\n") + JSON.stringify(m, null, 1);
+  }, 1000);
+};
+</script></body></html>
